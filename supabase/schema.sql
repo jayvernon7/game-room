@@ -27,21 +27,32 @@ create index if not exists rooms_code_idx on public.rooms(code);
 alter table public.rooms enable row level security;
 alter table public.room_players enable row level security;
 
+-- SECURITY DEFINER helper avoids recursive RLS checks between the two tables.
+create or replace function public.is_room_member(p_room_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.room_players p
+    where p.room_id = p_room_id and p.user_id = auth.uid()
+  );
+$;
+
+revoke all on function public.is_room_member(uuid) from public;
+grant execute on function public.is_room_member(uuid) to authenticated;
+
 drop policy if exists "Room members can view their room" on public.rooms;
 create policy "Room members can view their room"
 on public.rooms for select to authenticated
-using (exists (
-  select 1 from public.room_players p
-  where p.room_id = rooms.id and p.user_id = auth.uid()
-));
+using (public.is_room_member(id));
 
 drop policy if exists "Players can view members in their room" on public.room_players;
 create policy "Players can view members in their room"
 on public.room_players for select to authenticated
-using (exists (
-  select 1 from public.room_players mine
-  where mine.room_id = room_players.room_id and mine.user_id = auth.uid()
-));
+using (public.is_room_member(room_id));
 
 -- Clients create/join through these functions so room codes and host roles
 -- are assigned on the server, never trusted from browser input.
