@@ -1,4 +1,5 @@
 name: Deploy Game Room to GitHub Pages
+# Rebuild after Supabase repository variables were corrected
 
 on:
   push:
